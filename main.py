@@ -4,7 +4,13 @@ import os
 # CLI
 if __name__ == "__main__":
 
-    op = input("\n1 - Criptografar\n2 - Descriptografar\nEscolha: ")
+    while True:
+        op = input("\n1 - Criptografar\n2 - Descriptografar\nEscolha: ")
+        if op not in ("1", "2"):
+            print("\nOpção inválida.")
+        else:
+            break
+
     key = input("Qual a chave: ")
 
     dirs = [d for d in os.listdir(".") if os.path.isdir(d)]
@@ -16,11 +22,17 @@ if __name__ == "__main__":
         os.makedirs("input")
         exit()
 
-    os.makedirs("output", exist_ok=True)
-
     input_files = [
         f for f in os.listdir("input") if os.path.isfile(os.path.join("input", f))
     ]
+
+    if not input_files:
+        print(
+            '\nVocê precisa colocar os arquivos que serão criptografados na pasta "input" '
+        )
+        exit()
+
+    os.makedirs("output", exist_ok=True)
 
     if op == "1":
         encrypt_file(input_files, key)

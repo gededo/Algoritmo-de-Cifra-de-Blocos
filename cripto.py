@@ -35,11 +35,13 @@ def generate_round_keys(master_key):
 
     keys = []
 
+    k = master_key
+
     for i in range(ROUNDS):
-
-        k = rotl(master_key, (i + 1) * 5)
-
-        k ^= (0x9E3779B9 * (i + 1)) & 0xFFFFFFFF
+        k ^= (k << 13) & 0xFFFFFFFF
+        k ^= (k >> 17)
+        k ^= (k << 5)
+        k = (k + 0x9E3779B9 + i) & 0xFFFFFFFF
 
         keys.append(k)
 
@@ -50,16 +52,16 @@ def generate_round_keys(master_key):
 # Substituição dependente da chave
 # =====================================================
 def substitute(block, key):
-
     result = 0
 
     for i in range(4):
-
         byte = (block >> (i * 8)) & 0xFF
 
-        shift = (key >> (i * 8)) & 0xFF
+        k = (key >> (i * 8)) & 0xFF #dependência da chave
 
-        byte = (byte + shift) % 256
+        byte ^= k
+        byte = (byte * 7 + k * 3 + 0xA5) & 0xFF
+        byte ^= (k >> (i % 3))
 
         result |= byte << (i * 8)
 
@@ -70,16 +72,22 @@ def substitute(block, key):
 # Substituição inversa
 # =====================================================
 def inverse_substitute(block, key):
-
     result = 0
+    inv7 = 183
 
     for i in range(4):
+        cifra = (block >> (i * 8)) & 0xFF
+        k = (key >> (i * 8)) & 0xFF # dependência da chave
 
-        byte = (block >> (i * 8)) & 0xFF
+        # 1. desfaz XOR final
+        byte = cifra ^ (k >> (i % 3))
 
-        shift = (key >> (i * 8)) & 0xFF
+        # 2. desfaz multiplicação + constante
+        byte = (byte - 0xA5 - (k * 3)) & 0xFF
+        byte = (byte * inv7) & 0xFF
 
-        byte = (byte - shift) % 256
+        # 3. desfaz XOR inicial
+        byte ^= k
 
         result |= byte << (i * 8)
 
@@ -88,23 +96,39 @@ def inverse_substitute(block, key):
 
 # =====================================================
 # Permutação dependente da chave
-# Rotação baseada nos últimos 5 bits da chave
 # =====================================================
 def permute(block, key):
+    shift = key & 0x7  # 0–7 bits de variação
 
-    shift = key & 31
+    #troca de bytes
+    b0 = (block >> 24) & 0xFF
+    b1 = (block >> 16) & 0xFF
+    b2 = (block >> 8) & 0xFF
+    b3 = block & 0xFF
 
-    return rotl(block, shift)
+    if shift % 2 == 0: #dependente da chave
+        return (b1 << 24) | (b3 << 16) | (b0 << 8) | b2
+    else:
+        return ((b2 << 24) | (b0 << 16) | (b3 << 8) | b1)
 
 
 # =====================================================
 # Permutação inversa
 # =====================================================
 def inverse_permute(block, key):
+    shift = key & 0x7
 
-    shift = key & 31
+    b0 = (block >> 24) & 0xFF
+    b1 = (block >> 16) & 0xFF
+    b2 = (block >> 8) & 0xFF
+    b3 = block & 0xFF
 
-    return rotl(block, 32 - shift)
+    if shift % 2 == 0:
+        # inverso de (b1, b3, b0, b2)
+        return (b2 << 24) | (b0 << 16) | (b3 << 8) | b1
+    else:
+        # inverso de (b2, b0, b3, b1)
+        return (b1 << 24) | (b3 << 16) | (b0 << 8) | b2
 
 
 # =====================================================
